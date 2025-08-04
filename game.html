@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emoji Battle</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+            background-color: #f0f8ff;
+            touch-action: manipulation;
+            overflow: hidden;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        #player {
+            position: absolute;
+            font-size: 60px;
+            user-select: none;
+            z-index: 10;
+            transition: transform 0.1s;
+        }
+        
+        .enemy {
+            position: absolute;
+            font-size: 40px;
+            user-select: none;
+        }
+        
+        #score-display {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 24px;
+            color: #333;
+            background-color: rgba(255, 255, 255, 0.7);
+            padding: 5px 10px;
+            border-radius: 5px;
+            z-index: 100;
+        }
+        
+        #health-display {
+            position: absolute;
+            top: 50px;
+            left: 10px;
+            font-size: 24px;
+            color: #333;
+            background-color: rgba(255, 255, 255, 0.7);
+            padding: 5px 10px;
+            border-radius: 5px;
+            z-index: 100;
+        }
+        
+        #game-over {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            color: white;
+        }
+        
+        #start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #4b6cb7;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 300;
+            color: white;
+        }
+        
+        button {
+            background-color: #ff6b6b;
+            border: none;
+            color: white;
+            padding: 15px 32px;
+            text-align: center;
+            text-decoration: none;
+            display: inline-block;
+            font-size: 16px;
+            margin: 10px 2px;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: background-color 0.3s;
+        }
+        
+        button:hover {
+            background-color: #ff5252;
+        }
+        
+        .bullet {
+            position: absolute;
+            font-size: 30px;
+            user-select: none;
+        }
+        
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+        }
+        
+        .control-btn {
+            background-color: rgba(0, 0, 0, 0.5);
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="start-screen">
+            <h1>Emoji Battle</h1>
+            <p>Match and shoot the same emoji as yours!</p>
+            <button id="start-btn">Start Game</button>
+        </div>
+        
+        <div id="score-display">Score: 0</div>
+        <div id="health-display">Health: 100</div>
+        
+        <div id="player">😊</div>
+        
+        <div id="controls">
+            <div class="control-btn" id="shoot-btn">🔫</div>
+        </div>
+        
+        <div id="game-over">
+            <h1>Game Over</h1>
+            <p id="final-score">Your score: 0</p>
+            <button id="restart-btn">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // Game variables
+        let score = 0;
+        let health = 100;
+        let gameRunning = false;
+        let enemies = [];
+        let bullets = [];
+        let playerEmoji = "😊";
+        let enemyEmojis = ["😊", "😢", "😠", "😍", "😎", "😱", "😴", "🤢", "🤡", "👻"];
+        let gameWidth = window.innerWidth;
+        let gameHeight = window.innerHeight;
+        let playerSpeed = 8;
+        let enemySpeed = 2;
+        let bulletSpeed = 10;
+        let spawnRate = 1500; // ms
+        let lastSpawnTime = 0;
+        let playerDirection = { x: 0, y: 0 };
+        let touchStartX = 0;
+        let touchStartY = 0;
+        
+        // DOM elements
+        const gameContainer = document.getElementById('game-container');
+        const player = document.getElementById('player');
+        const scoreDisplay = document.getElementById('score-display');
+        const healthDisplay = document.getElementById('health-display');
+        const gameOverScreen = document.getElementById('game-over');
+        const finalScoreDisplay = document.getElementById('final-score');
+        const startScreen = document.getElementById('start-screen');
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const shootBtn = document.getElementById('shoot-btn');
+        
+        // Initialize game
+        function initGame() {
+            score = 0;
+            health = 100;
+            enemies = [];
+            bullets = [];
+            playerEmoji = getRandomEmoji();
+            player.innerHTML = playerEmoji;
+            
+            // Clear all enemies and bullets
+            document.querySelectorAll('.enemy').forEach(e => e.remove());
+            document.querySelectorAll('.bullet').forEach(b => b.remove());
+            
+            updateScore();
+            updateHealth();
+            
+            // Position player at center bottom
+            player.style.left = (gameWidth / 2 - 30) + 'px';
+            player.style.top = (gameHeight - 100) + 'px';
+            
+            gameRunning = true;
+            startScreen.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            
+            // Start game loop
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // Game loop
+        function gameLoop(timestamp) {
+            if (!gameRunning) return;
+            
+            // Spawn new enemies
+            if (timestamp - lastSpawnTime > spawnRate) {
+                spawnEnemy();
+                lastSpawnTime = timestamp;
+                
+                // Increase difficulty
+                if (score > 0 && score % 10 === 0) {
+                    spawnRate = Math.max(500, spawnRate - 100);
+                    enemySpeed = Math.min(5, enemySpeed + 0.2);
+                }
+            }
+            
+            // Move player
+            movePlayer();
+            
+            // Move enemies
+            moveEnemies();
+            
+            // Move bullets
+            moveBullets();
+            
+            // Check collisions
+            checkCollisions();
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // Spawn a new enemy
+        function spawnEnemy() {
+            const enemy = document.createElement('div');
+            enemy.className = 'enemy';
+            
+            // 30% chance to spawn matching emoji, 70% random
+            const emoji = Math.random() < 0.3 ? playerEmoji : getRandomEmoji();
+            enemy.innerHTML = emoji;
+            
+            // Set random position at top
+            const x = Math.random() * (gameWidth - 40);
+            enemy.style.left = x + 'px';
+            enemy.style.top = '-40px';
+            
+            gameContainer.appendChild(enemy);
+            
+            enemies.push({
+                element: enemy,
+                x: x,
+                y: -40,
+                emoji: emoji,
+                speed: enemySpeed + Math.random() * 0.5
+            });
+        }
+        
+        // Get random emoji (excluding player emoji)
+        function getRandomEmoji() {
+            let availableEmojis = enemyEmojis.filter(e => e !== playerEmoji);
+            return availableEmojis[Math.floor(Math.random() * availableEmojis.length)];
+        }
+        
+        // Move player based on direction
+        function movePlayer() {
+            const playerRect = player.getBoundingClientRect();
+            let newX = parseFloat(player.style.left || '0') + playerDirection.x * playerSpeed;
+            let newY = parseFloat(player.style.top || '0') + playerDirection.y * playerSpeed;
+            
+            // Boundary checking
+            newX = Math.max(0, Math.min(gameWidth - playerRect.width, newX));
+            newY = Math.max(0, Math.min(gameHeight - playerRect.height, newY));
+            
+            player.style.left = newX + 'px';
+            player.style.top = newY + 'px';
+        }
+        
+        // Move all enemies
+        function moveEnemies() {
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const enemy = enemies[i];
+                enemy.y += enemy.speed;
+                enemy.element.style.top = enemy.y + 'px';
+                
+                // Remove if out of bounds
+                if (enemy.y > gameHeight) {
+                    enemy.element.remove();
+                    enemies.splice(i, 1);
+                    
+                    // Lose health if enemy escapes
+                    health -= 5;
+                    updateHealth();
+                    
+                    if (health <= 0) {
+                        gameOver();
+                    }
+                }
+            }
+        }
+        
+        // Move all bullets
+        function moveBullets() {
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const bullet = bullets[i];
+                bullet.y -= bulletSpeed;
+                bullet.element.style.top = bullet.y + 'px';
+                
+                // Remove if out of bounds
+                if (bullet.y < -30) {
+                    bullet.element.remove();
+                    bullets.splice(i, 1);
+                }
+            }
+        }
+        
+        // Check collisions between bullets and enemies
+        function checkCollisions() {
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const bullet = bullets[i];
+                const bulletRect = bullet.element.getBoundingClientRect();
+                
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const enemy = enemies[j];
+                    const enemyRect = enemy.element.getBoundingClientRect();
+                    
+                    // Simple collision detection
+                    if (
+                        bulletRect.left < enemyRect.right &&
+                        bulletRect.right > enemyRect.left &&
+                        bulletRect.top < enemyRect.bottom &&
+                        bulletRect.bottom > enemyRect.top
+                    ) {
+                        // Check if emojis match
+                        if (bullet.emoji === enemy.emoji) {
+                            // Correct match - bonus points
+                            score += 10;
+                            
+                            // Small health recovery
+                            health = Math.min(100, health + 2);
+                        } else {
+                            // Wrong match - penalty
+                            score = Math.max(0, score - 5);
+                        }
+                        
+                        // Remove both bullet and enemy
+                        bullet.element.remove();
+                        bullets.splice(i, 1);
+                        
+                        enemy.element.remove();
+                        enemies.splice(j, 1);
+                        
+                        // Create explosion effect
+                        createExplosion(enemyRect.left, enemyRect.top);
+                        
+                        updateScore();
+                        updateHealth();
+                        
+                        break; // Move to next bullet
+                    }
+                }
+            }
+        }
+        
+        // Create explosion effect
+        function createExplosion(x, y) {
+            const explosion = document.createElement('div');
+            explosion.innerHTML = '💥';
+            explosion.style.position = 'absolute';
+            explosion.style.left = x + 'px';
+            explosion.style.top = y + 'px';
+            explosion.style.fontSize = '50px';
+            explosion.style.zIndex = '5';
+            explosion.style.transition = 'all 0.5s';
+            explosion.style.opacity = '1';
+            
+            gameContainer.appendChild(explosion);
+            
+            setTimeout(() => {
+                explosion.style.opacity = '0';
+                explosion.style.transform = 'scale(1.5)';
+                setTimeout(() => explosion.remove(), 500);
+            }, 100);
+        }
+        
+        // Shoot a bullet
+        function shoot() {
+            if (!gameRunning) return;
+            
+            const bullet = document.createElement('div');
+            bullet.className = 'bullet';
+            bullet.innerHTML = playerEmoji;
+            
+            const playerRect = player.getBoundingClientRect();
+            const bulletX = playerRect.left + playerRect.width / 2 - 15;
+            const bulletY = playerRect.top - 30;
+            
+            bullet.style.left = bulletX + 'px';
+            bullet.style.top = bulletY + 'px';
+            
+            gameContainer.appendChild(bullet);
+            
+            bullets.push({
+                element: bullet,
+                x: bulletX,
+                y: bulletY,
+                emoji: playerEmoji
+            });
+        }
+        
+        // Update score display
+        function updateScore() {
+            scoreDisplay.textContent = `Score: ${score}`;
+        }
+        
+        // Update health display
+        function updateHealth() {
+            healthDisplay.textContent = `Health: ${health}`;
+            healthDisplay.style.color = health > 50 ? '#333' : health > 20 ? 'orange' : 'red';
+        }
+        
+        // Game over
+        function gameOver() {
+            gameRunning = false;
+            finalScoreDisplay.textContent = `Your score: ${score}`;
+            gameOverScreen.style.display = 'flex';
+        }
+        
+        // Event listeners
+        startBtn.addEventListener('click', initGame);
+        restartBtn.addEventListener('click', initGame);
+        shootBtn.addEventListener('click', shoot);
+        
+        // Keyboard controls
+        document.addEventListener('keydown', (e) => {
+            if (!gameRunning) return;
+            
+            switch(e.key) {
+                case 'ArrowLeft':
+                    playerDirection.x = -1;
+                    break;
+                case 'ArrowRight':
+                    playerDirection.x = 1;
+                    break;
+                case 'ArrowUp':
+                    playerDirection.y = -1;
+                    break;
+                case 'ArrowDown':
+                    playerDirection.y = 1;
+                    break;
+                case ' ':
+                    shoot();
+                    break;
+            }
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            switch(e.key) {
+                case 'ArrowLeft':
+                case 'ArrowRight':
+                    playerDirection.x = 0;
+                    break;
+                case 'ArrowUp':
+                case 'ArrowDown':
+                    playerDirection.y = 0;
+                    break;
+            }
+        });
+        
+        // Touch controls for mobile
+        let touchId = null;
+        
+        gameContainer.addEventListener('touchstart', (e) => {
+            if (!gameRunning) return;
+            
+            e.preventDefault();
+            const touch = e.touches[0];
+            touchStartX = touch.clientX;
+            touchStartY = touch.clientY;
+            touchId = touch.identifier;
+        });
+        
+        gameContainer.addEventListener('touchmove', (e) => {
+            if (!gameRunning || !touchId) return;
+            
+            e.preventDefault();
+            const touch = Array.from(e.touches).find(t => t.identifier === touchId);
+            if (!touch) return;
+            
+            const playerRect = player.getBoundingClientRect();
+            const playerCenterX = playerRect.left + playerRect.width / 2;
+            const playerCenterY = playerRect.top + playerRect.height / 2;
+            
+            const dx = touch.clientX - playerCenterX;
+            const dy = touch.clientY - playerCenterY;
+            
+            // Normalize direction vector
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            playerDirection.x = dx / distance;
+            playerDirection.y = dy / distance;
+        });
+        
+        gameContainer.addEventListener('touchend', (e) => {
+            if (!gameRunning) return;
+            
+            const touch = Array.from(e.changedTouches).find(t => t.identifier === touchId);
+            if (!touch) return;
+            
+            playerDirection.x = 0;
+            playerDirection.y = 0;
+            touchId = null;
+        });
+        
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            gameWidth = window.innerWidth;
+            gameHeight = window.innerHeight;
+        });
+    </script>
+</body>
+</html>
